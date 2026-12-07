@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control de Pedidos Vivos - Proveedor Directo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    :root {
+      --navy-dark: #253342;
+      --navy-deep: #1b2632;
+      --gold-accent: #e5c158;
+      --gold-hover: #d4ae3e;
+      --gold-soft: #fdf8e7;
+    }
+    body { font-family: 'Inter', sans-serif; background-color: #f4f6f9; color: #253342; }
+    .bg-navy { background-color: var(--navy-dark); }
+    .bg-navy-deep { background-color: var(--navy-deep); }
+    .text-navy { color: var(--navy-dark); }
+    .border-navy { border-color: var(--navy-dark); }
+    .bg-gold { background-color: var(--gold-accent); }
+    .hover\:bg-gold:hover { background-color: var(--gold-hover); }
+    .text-gold-dark { color: #9a7714; }
+    .border-gold { border-color: var(--gold-accent); }
+
+    .badge-critico { background-color: #fee2e2; color: #b91c1c; border: 1px solid #f87171; }
+    .badge-atencion { background-color: #fdf3d2; color: #8c690b; border: 1px solid #e5c158; }
+    .badge-ok { background-color: #dcfce7; color: #15803d; border: 1px solid #4ade80; }
+    .row-critico { background-color: #fff5f5 !important; }
+    .row-critico:hover { background-color: #fee2e2 !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Barra Superior (Azul Marino + Dorado) -->
+  <header class="bg-navy text-white shadow-md border-b-4 border-gold">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="bg-gold text-navy-deep font-extrabold px-2.5 py-0.5 rounded text-xs tracking-wide uppercase">TIENDA 311</span>
+          <h1 class="text-xl font-bold tracking-tight">Panel de Seguimiento: Pedidos Vivos (Proveedor Directo)</h1>
+        </div>
+        <p class="text-slate-300 text-xs mt-1" id="file-meta-info">
+          Sube el archivo CSV de Pyxis para analizar pedidos directos (excluyendo Meco, Torija y Valencia).
+        </p>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="cursor-pointer bg-gold hover:bg-gold text-navy-deep font-bold text-sm px-4 py-2 rounded-lg shadow transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+          <span>Cargar CSV Pyxis</span>
+          <input type="file" id="csvFileInput" accept=".csv" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+    <!-- Zona de Carga Inicial -->
+    <div id="dropzone" class="border-2 border-dashed border-slate-400 bg-white rounded-xl p-12 text-center shadow-sm hover:bg-slate-50 transition cursor-pointer">
+      <svg class="w-12 h-12 text-navy mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+      </svg>
+      <h2 class="text-lg font-bold text-navy">Arrastra aquí tu archivo <code class="text-gold-dark bg-amber-50 px-1.5 py-0.5 rounded">Pedidos_Vivos_lineas_*.csv</code></h2>
+      <p class="text-sm text-gray-500 mt-1">Se filtrarán automáticamente Meco (448), Torija (431) y Valencia (439) para mostrar solo Proveedor Directo.</p>
+      <button onclick="document.getElementById('csvFileInput').click()" class="mt-4 bg-navy hover:bg-navy-deep text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow">
+        Seleccionar archivo desde el equipo
+      </button>
+    </div>
+
+    <!-- Dashboard Principal -->
+    <div id="dashboard" class="hidden space-y-6">
+
+      <!-- Barra de Estado -->
+      <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-4 text-xs shadow-sm">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 font-semibold text-navy bg-amber-50 border border-gold px-2.5 py-1 rounded-md">
+            ✓ Filtro CL Activo: Meco, Torija y Valencia ocultos (<span id="excluded-count">0</span> líneas excluidas)
+          </span>
+          <span class="text-gray-500">Fecha de análisis: <strong id="ref-date-display" class="text-navy"></strong></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-gray-600 font-medium">Dominio email tienda:</label>
+          <input type="text" id="emailDomain" value="@leroymerlin.es" class="border border-gray-300 rounded px-2 py-1 text-xs w-36 focus:outline-none focus:border-navy" />
+        </div>
+      </div>
+
+      <!-- KPIs Resumen -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div onclick="setQuickFilter('ALL')" class="cursor-pointer bg-white p-4 rounded-xl shadow-sm border-l-4 border-navy hover:shadow transition">
+          <p class="text-xs font-bold text-gray-500 uppercase">Pedidos Vivos (Directos)</p>
+          <p class="text-2xl font-extrabold text-navy mt-1" id="kpi-total">0</p>
+          <p class="text-xs text-gray-400 mt-1">Sin líneas de CL</p>
+        </div>
+        <div onclick="setQuickFilter('CRITICO')" class="cursor-pointer bg-white p-4 rounded-xl shadow-sm border-l-4 border-red-600 hover:shadow transition">
+          <p class="text-xs font-bold text-red-600 uppercase">Críticos (≤ 3 días / Retraso)</p>
+          <p class="text-2xl font-extrabold text-red-700 mt-1" id="kpi-criticos">0</p>
+          <p class="text-xs text-red-500 mt-1">Faltan líneas por llegar</p>
+        </div>
+        <div onclick="setQuickFilter('PENDIENTE')" class="cursor-pointer bg-white p-4 rounded-xl shadow-sm border-l-4 border-gold hover:shadow transition">
+          <p class="text-xs font-bold text-gold-dark uppercase">Faltan por Llegar (> 3 días)</p>
+          <p class="text-2xl font-extrabold text-gold-dark mt-1" id="kpi-pendientes">0</p>
+          <p class="text-xs text-gray-400 mt-1">En plazo de proveedor</p>
+        </div>
+        <div onclick="setQuickFilter('UBICADO')" class="cursor-pointer bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-600 hover:shadow transition">
+          <p class="text-xs font-bold text-emerald-700 uppercase">Ubicados / Disponibles</p>
+          <p class="text-2xl font-extrabold text-emerald-700 mt-1" id="kpi-ubicados">0</p>
+          <p class="text-xs text-gray-400 mt-1">100% mercancía en tienda</p>
+        </div>
+        <div onclick="switchTab('colaboradores')" class="cursor-pointer bg-white p-4 rounded-xl shadow-sm border-l-4 border-sky-600 hover:shadow transition">
+          <p class="text-xs font-bold text-sky-700 uppercase">Colaboradores con Vivos</p>
+          <p class="text-2xl font-extrabold text-sky-700 mt-1" id="kpi-vendedores">0</p>
+          <p class="text-xs text-sky-600 mt-1 font-medium">Clic para enviar avisos</p>
+        </div>
+      </div>
+
+      <!-- Pestañas -->
+      <div class="border-b border-gray-200 flex gap-6">
+        <button id="tab-btn-pedidos" onclick="switchTab('pedidos')" class="pb-3 px-1 border-b-2 border-navy font-bold text-sm text-navy">
+          📋 Listado Operativo de Pedidos
+        </button>
+        <button id="tab-btn-colaboradores" onclick="switchTab('colaboradores')" class="pb-3 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-navy">
+          👥 Revisión por Colaborador y Envío de Email
+        </button>
+        <button id="tab-btn-pautas" onclick="switchTab('pautas')" class="pb-3 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-navy">
+          📌 Pautas de Revisión para Vendedores
+        </button>
+      </div>
+
+      <!-- VISTA 1: LISTADO OPERATIVO -->
+      <section id="view-pedidos" class="space-y-4">
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 grid grid-cols-1 md:grid-cols-6 gap-3">
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold text-navy mb-1">Buscar (Pedido, Cliente, Proveedor, Ref.)</label>
+            <input type="text" id="filterSearch" oninput="renderOrders()" placeholder="Ej: 77303, Alvic, Pérez..." class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-navy" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-navy mb-1">Estado / Criticidad</label>
+            <select id="filterStatus" onchange="renderOrders()" class="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+              <option value="ALL">Todos los directos</option>
+              <option value="CRITICO">🔴 Crítico (≤ 3 días / Retraso)</option>
+              <option value="PENDIENTE">🟡 Pendiente de llegar</option>
+              <option value="UBICADO">🟢 Ubicado / Disponible</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-navy mb-1">Colaborador</label>
+            <select id="filterSeller" onchange="renderOrders()" class="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+              <option value="ALL">Todos</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-navy mb-1">Transporte / Instalación</label>
+            <select id="filterService" onchange="renderOrders()" class="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+              <option value="ALL">Todos</option>
+              <option value="TRANS">Con Transporte</option>
+              <option value="INST">Con Instalación</option>
+              <option value="BOTH">Transporte + Instalación</option>
+            </select>
+          </div>
+          <div class="flex items-end">
+            <button onclick="resetFilters()" class="w-full bg-gray-100 hover:bg-gray-200 text-navy font-semibold text-sm py-1.5 px-3 rounded-lg transition">
+              Limpiar filtros
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 text-sm">
+              <thead class="bg-navy text-white text-xs font-semibold uppercase tracking-wider">
+                <tr>
+                  <th class="px-3 py-3 text-left">Estado Alerta</th>
+                  <th class="px-3 py-3 text-left">Pedido / Fechas</th>
+                  <th class="px-3 py-3 text-left">Colaborador</th>
+                  <th class="px-3 py-3 text-left">Cliente / Destino</th>
+                  <th class="px-3 py-3 text-left">Proveedor Directo</th>
+                  <th class="px-3 py-3 text-center">Servicios</th>
+                  <th class="px-3 py-3 text-left">Disponibilidad / Llegada</th>
+                  <th class="px-3 py-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTableBody" class="divide-y divide-gray-200 bg-white"></tbody>
+            </table>
+          </div>
+          <div id="empty-state" class="hidden p-8 text-center text-gray-500 text-sm">
+            No se encontraron pedidos con los filtros seleccionados.
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 2: COLABORADORES Y ENVÍO DE EMAIL VISUAL -->
+      <section id="view-colaboradores" class="hidden space-y-4">
+        <div class="bg-white border-l-4 border-navy rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 class="font-bold text-navy text-sm">Seguimiento Visual por Colaborador</h3>
+            <p class="text-xs text-gray-600 mt-0.5">
+              Pulsa <strong>"Preparar Email Visual"</strong> para abrir una tarjeta de correo con tablas, colores y badges lista para copiar y pegar en Gmail/Outlook con formato visual intacto.
+            </p>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs font-bold text-navy cursor-pointer">
+            <input type="checkbox" id="onlyCriticalSellers" onchange="renderSellers()" class="rounded text-navy" />
+            Mostrar solo colaboradores con pedidos críticos
+          </label>
+        </div>
+
+        <div id="sellersGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- VISTA 3: PAUTAS -->
+      <section id="view-pautas" class="hidden">
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 space-y-5">
+          <div class="flex items-center justify-between border-b pb-3">
+            <div>
+              <h3 class="text-lg font-bold text-navy">Protocolo de Revisión de Pedidos Vivos (Proveedor Directo)</h3>
+              <p class="text-xs text-gray-500">Guía rápida para compartir con el equipo de venta</p>
+            </div>
+            <button onclick="copyGuidelines()" class="bg-gold hover:bg-gold text-navy-deep text-xs font-bold px-3.5 py-2 rounded-lg shadow">
+              📋 Copiar texto de pautas
+            </button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-700">
+            <div class="p-4 bg-red-50 border border-red-200 rounded-lg">
+              <h4 class="font-bold text-red-800 mb-1">1. Prioridad Roja (≤ 3 días para vencimiento)</h4>
+              <p class="text-xs leading-relaxed">
+                Todo pedido directo al que le falten líneas por recepcionar en tienda y venza en <strong>72 horas o menos</strong> requiere contacto inmediato con el proveedor para confirmar fecha real de expedición y número de tracking.
+              </p>
+            </div>
+            <div class="p-4 bg-amber-50/70 border border-gold rounded-lg">
+              <h4 class="font-bold text-gold-dark mb-1">2. Anticipación al Cliente (Transporte e Instalación)</h4>
+              <p class="text-xs leading-relaxed">
+                Si el pedido tiene <strong>transporte o instalación</strong> contratada y hay retraso previsto, avisa al cliente con antelación y reprograma la fecha promesa en Pyxis antes de que venza el plazo.
+              </p>
+            </div>
+            <div class="p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
+              <h4 class="font-bold text-emerald-800 mb-1">3. Mercancía Ubicada / Disponible</h4>
+              <p class="text-xs leading-relaxed">
+                Revisa los pedidos que ya figuran como <strong>Disponibles / Ubicados</strong> al 100%: verifica que el cliente ha sido avisado para recogida o que el envío/instalación está lanzado sin bloqueos.
+              </p>
+            </div>
+            <div class="p-4 bg-slate-50 border border-slate-200 rounded-lg">
+              <h4 class="font-bold text-navy mb-1">4. Exclusión de Centros Logísticos</h4>
+              <p class="text-xs leading-relaxed">
+                No reclames mercancía proveniente de <strong>Meco, Torija o Valencia</strong> desde este listado; céntrate exclusivamente en tus referencias de <strong>Proveedor Directo</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Modal Detalle Líneas -->
+  <div id="orderModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-navy text-white flex items-center justify-between border-b-2 border-gold">
+        <div>
+          <h3 class="font-bold text-base" id="modalTitle">Detalle del Pedido</h3>
+          <p class="text-xs text-slate-300" id="modalSubtitle"></p>
+        </div>
+        <button onclick="closeModal()" class="text-slate-300 hover:text-white text-xl font-bold">&times;</button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-4 text-sm" id="modalBody"></div>
+      <div class="px-6 py-3 bg-gray-50 border-t flex justify-end gap-2">
+        <button onclick="closeModal()" class="px-4 py-2 bg-navy hover:bg-navy-deep text-white rounded-lg text-xs font-semibold">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Correo Visual HTML para Colaboradores -->
+  <div id="emailModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-navy text-white flex items-center justify-between border-b-4 border-gold">
+        <div>
+          <h3 class="font-bold text-base flex items-center gap-2">
+            <span>✉️ Correo Visual para Colaborador</span>
+            <span id="emailModalToBadge" class="bg-gold text-navy-deep text-xs font-extrabold px-2.5 py-0.5 rounded"></span>
+          </h3>
+          <p class="text-xs text-slate-300 mt-0.5" id="emailModalSubject"></p>
+        </div>
+        <button onclick="closeEmailModal()" class="text-slate-300 hover:text-white text-2xl leading-none font-bold">&times;</button>
+      </div>
+
+      <div class="p-4 bg-amber-50/80 border-b border-gold flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="text-navy">
+          <strong>Cómo enviarlo con diseño visual:</strong> Pulsa <strong>"Copiar Correo Visual"</strong> y pégalo directamente (<kbd class="bg-white border px-1.5 py-0.5 rounded">Ctrl+V</kbd> / <kbd class="bg-white border px-1.5 py-0.5 rounded">Cmd+V</kbd>) en el cuerpo de tu correo de Gmail o Outlook.
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnCopyVisualEmail" onclick="copyVisualEmailToClipboard()" class="bg-navy hover:bg-navy-deep text-white font-bold px-4 py-2 rounded-lg shadow transition flex items-center gap-1.5">
+            <span>📋 Copiar Correo Visual</span>
+          </button>
+          <a id="btnFallbackMailto" href="#" class="bg-gold hover:bg-gold text-navy-deep font-bold px-3 py-2 rounded-lg shadow transition">
+            Abrir Mailto (Texto)
+          </a>
+        </div>
+      </div>
+
+      <div class="p-6 overflow-y-auto bg-gray-100">
+        <!-- Contenedor exacto que se copia como HTML visual -->
+        <div id="visualEmailPreview" class="bg-white max-w-3xl mx-auto rounded-lg shadow-sm border border-gray-200 overflow-hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allOrders = [];
+    let excludedLinesCount = 0;
+    let referenceDate = new Date();
+    let currentMailtoHref = '#';
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('csvFileInput');
+
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('bg-amber-50'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('bg-amber-50'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('bg-amber-50');
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length) handleFile(e.target.files[0]);
+    });
+
+    function handleFile(file) {
+      const matchDate = file.name.match(/(\d{4}-\d{2}-\d{2})/);
+      referenceDate = matchDate ? new Date(matchDate[1] + 'T12:00:00') : new Date();
+      document.getElementById('ref-date-display').textContent = referenceDate.toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+      const reader = new FileReader();
+      reader.onload = (e) => parsePyxisCSV(e.target.result, file.name);
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function parseCSVRows(text) {
+      const rows = [];
+      let currentRow = [];
+      let currentField = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        const nextChar = text[i + 1];
+        if (char === '"') {
+          if (inQuotes && nextChar === '"') { currentField += '"'; i++; }
+          else { inQuotes = !inQuotes; }
+        } else if (char === ';' && !inQuotes) {
+          currentRow.push(currentField.trim());
+          currentField = '';
+        } else if ((char === '\n' || (char === '\r' && nextChar === '\n')) && !inQuotes) {
+          if (char === '\r') i++;
+          currentRow.push(currentField.trim());
+          rows.push(currentRow);
+          currentRow = [];
+          currentField = '';
+        } else {
+          currentField += char;
+        }
+      }
+      if (currentField || currentRow.length > 0) {
+        currentRow.push(currentField.trim());
+        rows.push(currentRow);
+      }
+      return rows;
+    }
+
+    function parseDateFlexible(str) {
+      if (!str) return null;
+      str = str.trim();
+      const dmy = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+      if (dmy) return new Date(`${dmy[3]}-${dmy[2]}-${dmy[1]}T12:00:00`);
+      const ymd = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (ymd) return new Date(`${ymd[1]}-${ymd[2]}-${ymd[3]}T12:00:00`);
+      return null;
+    }
+
+    function formatDateShort(dateObj) {
+      if (!dateObj || isNaN(dateObj)) return '-';
+      return dateObj.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+
+    function isLogisticCenterLine(rowObj) {
+      const prov = (rowObj['Proveedor'] || '').toUpperCase();
+      const cl = (rowObj['Centro logístico'] || '').toUpperCase();
+      const cexp = (rowObj['Centro de expedición'] || '').trim();
+      const infolog = (rowObj['Almacén Infolog'] || '').trim();
+
+      if (prov.includes('MECO') || prov.includes('TORIJA') || prov.includes('VALENCIA') || prov.includes('ALM. LEROY') || prov.includes('DPDO')) return true;
+      if (cl.includes('MECO') || cl.includes('TORIJA') || cl.includes('VALENCIA')) return true;
+      if (['448', '431', '439'].includes(cexp) || ['448', '431', '439'].includes(infolog)) return true;
+      return false;
+    }
+
+    function parsePyxisCSV(rawText, fileName) {
+      const cleanText = rawText.replace(/^\uFEFF/, '');
+      const rawRows = parseCSVRows(cleanText);
+      const headerIdx = rawRows.findIndex(r => r.includes('Nº Pedido cliente'));
+      if (headerIdx === -1) {
+        alert('No se encontró la estructura esperada de Pyxis (columna "Nº Pedido cliente").');
+        return;
+      }
+
+      document.getElementById('file-meta-info').textContent = rawRows[0]?.[0] || fileName;
+      const headers = rawRows[headerIdx];
+      const ordersMap = new Map();
+      excludedLinesCount = 0;
+
+      for (let i = headerIdx + 1; i < rawRows.length; i++) {
+        const r = rawRows[i];
+        if (r.length < 5 || !r[0]) continue;
+        const rowObj = {};
+        headers.forEach((h, idx) => { rowObj[h] = r[idx] || ''; });
+
+        const orderId = rowObj['Nº Pedido cliente'];
+        if (!ordersMap.has(orderId)) {
+          ordersMap.set(orderId, {
+            id: orderId,
+            importe: rowObj['Importe del pedido'],
+            fechaCreacion: parseDateFlexible(rowObj['Fecha creación pedido cliente']),
+            fechaCreacionRaw: rowObj['Fecha creación pedido cliente'],
+            fechaValidacion: parseDateFlexible(rowObj['Fecha validación pedido cliente']),
+            fechaPromesaInicial: parseDateFlexible(rowObj['Fecha promesa inicial pedido cliente']),
+            estadoPedido: rowObj['Estado pedido cliente'],
+            tieneTransporte: (rowObj['Tiene transporte'] || '').toLowerCase() === 'si',
+            tieneInstalacion: (rowObj['Tiene instalación'] || '').toLowerCase() === 'si',
+            ldap: rowObj['LDAP vendedor'] || 'SIN_LDAP',
+            vendedor: `${rowObj['Nombre vendedor'] || ''} ${rowObj['Apellidos vendedor'] || ''}`.trim() || 'Vendedor Web / Sin asignar',
+            cliente: `${rowObj['Nombre cliente'] || ''} ${rowObj['Apellido cliente'] || ''}`.trim(),
+            telCliente: rowObj['Teléfono cliente'] || rowObj['Teléfono envío'] || '',
+            destino: [rowObj['línea 1 envío'], rowObj['Código postal envío'], rowObj['Ciudad envío'], rowObj['Provincia envío']].filter(Boolean).join(', ') || (rowObj['Es C&C'] === 'si' ? 'Recogida C&C Tienda' : 'Recogida en Tienda'),
+            retrasadoFlag: (rowObj['Pedido retrasado'] || '').toLowerCase() === 'si',
+            lines: [],
+            hasExcludedCL: false
+          });
+        }
+
+        const order = ordersMap.get(orderId);
+        if (isLogisticCenterLine(rowObj)) {
+          excludedLinesCount++;
+          order.hasExcludedCL = true;
+        } else {
+          order.lines.push(rowObj);
+        }
+      }
+
+      allOrders = [];
+      ordersMap.forEach(order => {
+        const productLines = order.lines.filter(l => (l['Tipo línea'] || '').toUpperCase() !== 'SERVICIO');
+        if (order.lines.length === 0) return;
+        if (order.hasExcludedCL && productLines.length === 0) return;
+
+        let pendingLines = [];
+        let availableLines = [];
+        let proveedoresSet = new Set();
+        let proveedoresInfo = [];
+        let earliestPromise = order.fechaPromesaInicial;
+        let nextArrivalDate = null;
+
+        order.lines.forEach(l => {
+          const estado = (l['Estado línea'] || '').trim();
+          const prov = (l['Proveedor'] || '').trim();
+          if (prov) {
+            proveedoresSet.add(prov);
+            if (!proveedoresInfo.some(p => p.nombre === prov)) {
+              proveedoresInfo.push({
+                nombre: prov,
+                tel: l['Teléfono proveedor'] || '',
+                email: l['Email proveedor'] || '',
+                pedidoProv: l['Nº pedido proveedor'] || '',
+                fechaPedProv: l['Fecha creación pedido proveedor'] || ''
+              });
+            }
+          }
+
+          const fPromMod = parseDateFlexible(l['Fecha promesa modificada línea']) || parseDateFlexible(l['Fecha promesa inicial línea']);
+          const fPrevTienda = parseDateFlexible(l['Fecha prevista recepción en tienda']) || parseDateFlexible(l['Fecha prevista de entrega']) || fPromMod;
+
+          if (fPromMod && (!earliestPromise || fPromMod < earliestPromise)) earliestPromise = fPromMod;
+
+          if (['Pedido', 'Validado'].includes(estado)) {
+            pendingLines.push(l);
+            if (fPrevTienda && (!nextArrivalDate || fPrevTienda < nextArrivalDate)) nextArrivalDate = fPrevTienda;
+          } else {
+            availableLines.push(l);
+          }
+        });
+
+        const targetDate = nextArrivalDate || earliestPromise;
+        let daysRemaining = null;
+        if (targetDate) {
+          const diffMs = new Date(targetDate).setHours(12,0,0,0) - new Date(referenceDate).setHours(12,0,0,0);
+          daysRemaining = Math.round(diffMs / (1000 * 60 * 60 * 24));
+        }
+
+        const isCritical = pendingLines.length > 0 && (order.retrasadoFlag || (daysRemaining !== null && daysRemaining <= 3));
+        const isFullyLocated = pendingLines.length === 0 && availableLines.length > 0;
+
+        order.pendingLines = pendingLines;
+        order.availableLines = availableLines;
+        order.proveedores = Array.from(proveedoresSet);
+        order.proveedoresInfo = proveedoresInfo;
+        order.targetDate = targetDate;
+        order.daysRemaining = daysRemaining;
+        order.isCritical = isCritical;
+        order.isFullyLocated = isFullyLocated;
+
+        allOrders.push(order);
+      });
+
+      allOrders.sort((a, b) => {
+        if (a.isCritical !== b.isCritical) return a.isCritical ? -1 : 1;
+        const dA = a.daysRemaining !== null ? a.daysRemaining : 999;
+        const dB = b.daysRemaining !== null ? b.daysRemaining : 999;
+        return dA - dB;
+      });
+
+      document.getElementById('excluded-count').textContent = excludedLinesCount;
+      populateSellerFilter();
+      updateKPIs();
+      renderOrders();
+      renderSellers();
+
+      dropzone.classList.add('hidden');
+      document.getElementById('dashboard').classList.remove('hidden');
+    }
+
+    function updateKPIs() {
+      document.getElementById('kpi-total').textContent = allOrders.length;
+      document.getElementById('kpi-criticos').textContent = allOrders.filter(o => o.isCritical).length;
+      document.getElementById('kpi-pendientes').textContent = allOrders.filter(o => !o.isCritical && o.pendingLines.length > 0).length;
+      document.getElementById('kpi-ubicados').textContent = allOrders.filter(o => o.isFullyLocated).length;
+      document.getElementById('kpi-vendedores').textContent = new Set(allOrders.map(o => o.vendedor)).size;
+    }
+
+    function populateSellerFilter() {
+      const sel = document.getElementById('filterSeller');
+      sel.innerHTML = '<option value="ALL">Todos los colaboradores</option>';
+      Array.from(new Set(allOrders.map(o => o.vendedor))).sort().forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        sel.appendChild(opt);
+      });
+    }
+
+    function setQuickFilter(status) {
+      switchTab('pedidos');
+      document.getElementById('filterStatus').value = status;
+      renderOrders();
+    }
+
+    function resetFilters() {
+      document.getElementById('filterSearch').value = '';
+      document.getElementById('filterStatus').value = 'ALL';
+      document.getElementById('filterSeller').value = 'ALL';
+      document.getElementById('filterService').value = 'ALL';
+      renderOrders();
+    }
+
+    function renderOrders() {
+      const search = document.getElementById('filterSearch').value.toLowerCase();
+      const status = document.getElementById('filterStatus').value;
+      const seller = document.getElementById('filterSeller').value;
+      const service = document.getElementById('filterService').value;
+
+      const filtered = allOrders.filter(o => {
+        if (status === 'CRITICO' && !o.isCritical) return false;
+        if (status === 'PENDIENTE' && (o.isCritical || o.pendingLines.length === 0)) return false;
+        if (status === 'UBICADO' && !o.isFullyLocated) return false;
+        if (seller !== 'ALL' && o.vendedor !== seller) return false;
+        if (service === 'TRANS' && !o.tieneTransporte) return false;
+        if (service === 'INST' && !o.tieneInstalacion) return false;
+        if (service === 'BOTH' && (!o.tieneTransporte || !o.tieneInstalacion)) return false;
+        if (search) {
+          const haystack = `${o.id} ${o.cliente} ${o.vendedor} ${o.proveedores.join(' ')} ${o.lines.map(l => l['Desc. Referencia'] + ' ' + l['Referencia']).join(' ')}`.toLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('ordersTableBody');
+      tbody.innerHTML = '';
+
+      if (filtered.length === 0) {
+        document.getElementById('empty-state').classList.remove('hidden');
+        return;
+      }
+      document.getElementById('empty-state').classList.add('hidden');
+
+      filtered.forEach(o => {
+        const tr = document.createElement('tr');
+        tr.className = o.isCritical ? 'row-critico transition' : 'hover:bg-slate-50 transition';
+
+        let badgeHtml = '';
+        if (o.isCritical) {
+          const diasTxt = o.daysRemaining < 0 ? `Vencido (${Math.abs(o.daysRemaining)}d)` : (o.daysRemaining === 0 ? 'Vence HOY' : `Faltan ${o.daysRemaining}d`);
+          badgeHtml = `<span class="badge-critico inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold">🔴 CRÍTICO · ${diasTxt}</span>`;
+        } else if (o.pendingLines.length > 0) {
+          const diasTxt = o.daysRemaining !== null ? `En ${o.daysRemaining}d` : 'En curso';
+          badgeHtml = `<span class="badge-atencion inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold">🟡 Pendiente · ${diasTxt}</span>`;
+        } else {
+          badgeHtml = `<span class="badge-ok inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold">🟢 Ubicado / Disp.</span>`;
+        }
+
+        const provHtml = o.proveedores.length > 0
+          ? o.proveedores.map(p => `<div class="font-medium text-navy text-xs">${p}</div>`).join('')
+          : `<span class="text-xs text-gray-400 italic">Stock Tienda / Pend. Asignar</span>`;
+
+        const servHtml = `
+          <div class="flex flex-col items-center gap-1 text-xs">
+            <span class="${o.tieneTransporte ? 'bg-slate-800 text-gold font-semibold' : 'bg-gray-100 text-gray-400'} px-2 py-0.5 rounded">
+              🚚 Trans: ${o.tieneTransporte ? 'SÍ' : 'No'}
+            </span>
+            <span class="${o.tieneInstalacion ? 'bg-amber-100 text-navy font-semibold border border-gold' : 'bg-gray-100 text-gray-400'} px-2 py-0.5 rounded">
+              🛠️ Inst: ${o.tieneInstalacion ? 'SÍ' : 'No'}
+            </span>
+          </div>
+        `;
+
+        const totalL = o.lines.length;
+        const dispL = o.availableLines.length;
+        const arrivalTxt = o.targetDate ? formatDateShort(o.targetDate) : 'Sin fecha';
+
+        tr.innerHTML = `
+          <td class="px-3 py-3 whitespace-nowrap">${badgeHtml}</td>
+          <td class="px-3 py-3">
+            <div class="font-bold text-navy">#${o.id} <span class="text-xs font-normal text-gray-500">(${o.importe}€)</span></div>
+            <div class="text-xs text-gray-500">Creado: ${formatDateShort(o.fechaCreacion)}</div>
+            <div class="text-xs text-gray-500">Promesa: <strong>${formatDateShort(o.fechaPromesaInicial)}</strong></div>
+          </td>
+          <td class="px-3 py-3">
+            <div class="font-semibold text-navy text-xs">${o.vendedor}</div>
+            <div class="text-xs text-gray-400">LDAP: ${o.ldap}</div>
+          </td>
+          <td class="px-3 py-3">
+            <div class="font-medium text-navy text-xs">${o.cliente || 'Sin nombre'}</div>
+            <div class="text-xs text-gray-500 truncate max-w-[180px]" title="${o.destino}">${o.destino}</div>
+            <div class="text-xs text-gray-400">${o.telCliente}</div>
+          </td>
+          <td class="px-3 py-3">${provHtml}</td>
+          <td class="px-3 py-3 text-center">${servHtml}</td>
+          <td class="px-3 py-3">
+            <div class="text-xs font-semibold ${o.pendingLines.length > 0 ? 'text-gold-dark' : 'text-emerald-700'}">
+              ${dispL}/${totalL} líneas disp.
+            </div>
+            <div class="text-xs text-gray-600 mt-0.5">
+              ${o.pendingLines.length > 0 ? `Llegada est.: <strong>${arrivalTxt}</strong>` : 'Listo en tienda'}
+            </div>
+          </td>
+          <td class="px-3 py-3 text-right whitespace-nowrap">
+            <button onclick="openOrderModal('${o.id}')" class="bg-gray-100 hover:bg-navy hover:text-white text-navy font-semibold text-xs px-3 py-1.5 rounded-lg transition">
+              Ver líneas
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderSellers() {
+      const onlyCrit = document.getElementById('onlyCriticalSellers').checked;
+      const sellersMap = new Map();
+
+      allOrders.forEach(o => {
+        if (!sellersMap.has(o.vendedor)) {
+          sellersMap.set(o.vendedor, { nombre: o.vendedor, ldap: o.ldap, orders: [], criticos: 0, pendientes: 0, ubicados: 0 });
+        }
+        const s = sellersMap.get(o.vendedor);
+        s.orders.push(o);
+        if (o.isCritical) s.criticos++;
+        else if (o.pendingLines.length > 0) s.pendientes++;
+        else s.ubicados++;
+      });
+
+      let sellersList = Array.from(sellersMap.values()).sort((a, b) => b.criticos - a.criticos || b.orders.length - a.orders.length);
+      if (onlyCrit) sellersList = sellersList.filter(s => s.criticos > 0);
+
+      const grid = document.getElementById('sellersGrid');
+      grid.innerHTML = '';
+
+      sellersList.forEach(s => {
+        const card = document.createElement('div');
+        card.className = `bg-white rounded-xl shadow-sm border ${s.criticos > 0 ? 'border-red-300' : 'border-gray-200'} p-5 flex flex-col justify-between space-y-4`;
+
+        const criticalListHtml = s.orders
+          .filter(o => o.isCritical || o.pendingLines.length > 0)
+          .slice(0, 4)
+          .map(o => `
+            <li class="text-xs flex items-center justify-between py-1 border-b border-gray-100 last:border-0">
+              <span><strong>#${o.id}</strong> · ${o.cliente.split(' ')[0] || 'Cliente'} (${o.proveedores[0] || 'Directo'})</span>
+              <span class="${o.isCritical ? 'text-red-600 font-bold' : 'text-gold-dark font-semibold'}">${o.isCritical ? 'CRÍTICO' : formatDateShort(o.targetDate)}</span>
+            </li>
+          `).join('');
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-start justify-between">
+              <div>
+                <h4 class="font-bold text-navy text-sm">${s.nombre}</h4>
+                <p class="text-xs text-gray-400">LDAP: ${s.ldap}</p>
+              </div>
+              ${s.criticos > 0 ? `<span class="badge-critico text-xs font-bold px-2 py-0.5 rounded-full">${s.criticos} Críticos</span>` : `<span class="badge-ok text-xs font-semibold px-2 py-0.5 rounded-full">Al día</span>`}
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 my-3 text-center bg-slate-50 p-2 rounded-lg border border-slate-100">
+              <div><div class="text-xs text-gray-500">Total Vivos</div><div class="font-bold text-navy">${s.orders.length}</div></div>
+              <div><div class="text-xs text-red-600">Críticos</div><div class="font-bold text-red-700">${s.criticos}</div></div>
+              <div><div class="text-xs text-emerald-700">Ubicados</div><div class="font-bold text-emerald-700">${s.ubicados}</div></div>
+            </div>
+
+            ${criticalListHtml ? `<ul class="mt-2">${criticalListHtml}</ul>` : `<p class="text-xs text-gray-400 italic mt-2">Todos sus pedidos directos están ubicados.</p>`}
+          </div>
+
+          <div class="flex gap-2 pt-2">
+            <button onclick="openVisualEmailModal('${s.nombre.replace(/'/g, "\\'")}')" class="flex-1 bg-navy hover:bg-navy-deep text-white text-xs font-bold py-2 px-3 rounded-lg shadow transition flex items-center justify-center gap-1.5 border-b-2 border-gold">
+              ✉️ Preparar Email Visual
+            </button>
+            <button onclick="filterBySeller('${s.nombre.replace(/'/g, "\\'")}')" class="bg-gray-100 hover:bg-gray-200 text-navy text-xs font-semibold py-2 px-3 rounded-lg transition">
+              Ver pedidos
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function filterBySeller(sellerName) {
+      switchTab('pedidos');
+      document.getElementById('filterSeller').value = sellerName;
+      renderOrders();
+    }
+
+    // Construye un correo HTML visual con estilos inline para que al copiar/pegar en Gmail/Outlook conserve diseño y colores
+    function openVisualEmailModal(sellerName) {
+      const sellerOrders = allOrders.filter(o => o.vendedor === sellerName);
+      if (!sellerOrders.length) return;
+
+      const domain = document.getElementById('emailDomain').value.trim();
+      const cleanEmailUser = sellerName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, '.');
+      const toEmail = domain.startsWith('@') ? `${cleanEmailUser}${domain}` : '';
+
+      const criticos = sellerOrders.filter(o => o.isCritical);
+      const pendientes = sellerOrders.filter(o => !o.isCritical && o.pendingLines.length > 0);
+      const ubicados = sellerOrders.filter(o => o.isFullyLocated);
+
+      const subject = `⚠️ Revisión Pedidos Vivos Directos (${criticos.length} críticos) · ${sellerName}`;
+      document.getElementById('emailModalToBadge').textContent = toEmail || sellerName;
+      document.getElementById('emailModalSubject').textContent = `Asunto: ${subject}`;
+
+      const rowsHtml = sellerOrders.map(o => {
+        const isCrit = o.isCritical;
+        const isPend = !isCrit && o.pendingLines.length > 0;
+        const rowBg = isCrit ? '#fef2f2' : (isPend ? '#fffdf5' : '#f0fdf4');
+        const statusBadge = isCrit
+          ? `<span style="display:inline-block;background:#fee2e2;color:#b91c1c;border:1px solid #f87171;font-weight:700;font-size:11px;padding:2px 8px;border-radius:999px;">CRÍTICO (${o.daysRemaining !== null ? o.daysRemaining + 'd' : 'Retraso'})</span>`
+          : (isPend
+            ? `<span style="display:inline-block;background:#fdf3d2;color:#8c690b;border:1px solid #e5c158;font-weight:700;font-size:11px;padding:2px 8px;border-radius:999px;">PENDIENTE (${o.daysRemaining !== null ? o.daysRemaining + 'd' : '-'})</span>`
+            : `<span style="display:inline-block;background:#dcfce7;color:#15803d;border:1px solid #4ade80;font-weight:700;font-size:11px;padding:2px 8px;border-radius:999px;">UBICADO</span>`);
+
+        const servTxt = [
+          o.tieneTransporte ? '<span style="background:#253342;color:#e5c158;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">Trans: SÍ</span>' : '',
+          o.tieneInstalacion ? '<span style="background:#fdf3d2;color:#253342;border:1px solid #e5c158;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;">Inst: SÍ</span>' : ''
+        ].filter(Boolean).join(' ') || '<span style="color:#94a3b8;font-size:11px;">Recogida/Tienda</span>';
+
+        return `
+          <tr style="background:${rowBg};border-bottom:1px solid #e2e8f0;">
+            <td style="padding:10px 8px;vertical-align:top;">${statusBadge}</td>
+            <td style="padding:10px 8px;vertical-align:top;font-size:12px;color:#253342;">
+              <strong>#${o.id}</strong> (${o.importe}€)<br>
+              <span style="color:#64748b;font-size:11px;">Promesa: <strong>${formatDateShort(o.fechaPromesaInicial)}</strong></span>
+            </td>
+            <td style="padding:10px 8px;vertical-align:top;font-size:12px;color:#253342;">
+              <strong>${o.cliente || 'Cliente'}</strong><br>
+              <span style="color:#64748b;font-size:11px;">${o.telCliente || ''}</span>
+            </td>
+            <td style="padding:10px 8px;vertical-align:top;font-size:11px;color:#253342;">
+              ${o.proveedores.join(', ') || '<em>Stock Tienda</em>'}
+            </td>
+            <td style="padding:10px 8px;vertical-align:top;font-size:11px;color:#253342;">
+              <strong>${o.availableLines.length}/${o.lines.length}</strong> disp.<br>
+              <span style="color:#475569;">Llegada: <strong>${formatDateShort(o.targetDate)}</strong></span><br>
+              <div style="margin-top:4px;">${servTxt}</div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const visualHtml = `
+        <div style="font-family:Inter,Arial,sans-serif;color:#253342;background:#ffffff;">
+          <div style="background:#253342;color:#ffffff;padding:18px 22px;border-bottom:4px solid #e5c158;">
+            <div style="font-size:11px;font-weight:800;letter-spacing:1px;color:#e5c158;text-transform:uppercase;">TIENDA 311 · PROVEEDOR DIRECTO (SIN MECO / TORIJA / VALENCIA)</div>
+            <h2 style="margin:4px 0 0 0;font-size:18px;font-weight:700;">Revisión de Pedidos Vivos — ${sellerName}</h2>
+          </div>
+
+          <div style="padding:18px 22px;">
+            <p style="margin:0 0 14px 0;font-size:13px;line-height:1.5;color:#334155;">
+              Hola <strong>${sellerName.split(' ')[0]}</strong>, aquí tienes el resumen visual de tus pedidos vivos de proveedor directo para que revises prioridades, fechas de llegada y avisos al cliente:
+            </p>
+
+            <table style="width:100%;border-collapse:collapse;margin-bottom:16px;text-align:center;">
+              <tr>
+                <td style="width:25%;background:#f8fafc;border:1px solid #e2e8f0;border-top:3px solid #253342;padding:8px;border-radius:6px;">
+                  <div style="font-size:10px;font-weight:700;color:#64748b;">TOTAL VIVOS</div>
+                  <div style="font-size:18px;font-weight:800;color:#253342;">${sellerOrders.length}</div>
+                </td>
+                <td style="width:25%;background:#fef2f2;border:1px solid #fecaca;border-top:3px solid #dc2626;padding:8px;border-radius:6px;">
+                  <div style="font-size:10px;font-weight:700;color:#b91c1c;">CRÍTICOS (≤3D)</div>
+                  <div style="font-size:18px;font-weight:800;color:#b91c1c;">${criticos.length}</div>
+                </td>
+                <td style="width:25%;background:#fffdf5;border:1px solid #e5c158;border-top:3px solid #e5c158;padding:8px;border-radius:6px;">
+                  <div style="font-size:10px;font-weight:700;color:#8c690b;">PENDIENTES</div>
+                  <div style="font-size:18px;font-weight:800;color:#8c690b;">${pendientes.length}</div>
+                </td>
+                <td style="width:25%;background:#f0fdf4;border:1px solid #bbf7d0;border-top:3px solid #16a34a;padding:8px;border-radius:6px;">
+                  <div style="font-size:10px;font-weight:700;color:#15803d;">UBICADOS</div>
+                  <div style="font-size:18px;font-weight:800;color:#15803d;">${ubicados.length}</div>
+                </td>
+              </tr>
+            </table>
+
+            <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
+              <thead>
+                <tr style="background:#253342;color:#ffffff;font-size:11px;text-transform:uppercase;text-align:left;">
+                  <th style="padding:9px 8px;">Estado</th>
+                  <th style="padding:9px 8px;">Pedido / Promesa</th>
+                  <th style="padding:9px 8px;">Cliente</th>
+                  <th style="padding:9px 8px;">Proveedor</th>
+                  <th style="padding:9px 8px;">Disponibilidad / Servicios</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+
+            <div style="background:#fdf8e7;border-left:4px solid #e5c158;padding:12px 14px;border-radius:4px;font-size:12px;color:#253342;">
+              <div style="font-weight:700;margin-bottom:4px;">📌 Pautas rápidas de revisión:</div>
+              <ul style="margin:0;padding-left:18px;line-height:1.5;">
+                <li><strong>Críticos en rojo:</strong> Reclama hoy al proveedor y confirma fecha real de llegada.</li>
+                <li><strong>Transporte / Instalación:</strong> Si hay retraso, avisa al cliente y actualiza promesa en Pyxis.</li>
+                <li><strong>Ubicados en verde:</strong> Verifica aviso al cliente para recogida o lanzamiento de entrega.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('visualEmailPreview').innerHTML = visualHtml;
+
+      // Preparar también enlace mailto de respaldo en texto plano
+      let plainBody = `Hola ${sellerName.split(' ')[0]},\n\nRevisión de pedidos vivos de PROVEEDOR DIRECTO (excluidos Meco, Torija y Valencia):\n\n`;
+      sellerOrders.forEach(o => {
+        plainBody += `- #${o.id} | ${o.isCritical ? 'CRÍTICO' : (o.pendingLines.length > 0 ? 'PENDIENTE' : 'UBICADO')} | Cliente: ${o.cliente} | Prov: ${o.proveedores.join(', ') || 'Directo'} | Promesa: ${formatDateShort(o.fechaPromesaInicial)} | Disp: ${o.availableLines.length}/${o.lines.length}\n`;
+      });
+      currentMailtoHref = `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(plainBody)}`;
+      document.getElementById('btnFallbackMailto').href = currentMailtoHref;
+
+      document.getElementById('emailModal').classList.remove('hidden');
+    }
+
+    async function copyVisualEmailToClipboard() {
+      const container = document.getElementById('visualEmailPreview');
+      const htmlContent = container.innerHTML;
+      const plainText = container.innerText;
+
+      try {
+        const htmlBlob = new Blob([htmlContent], { type: 'text/html' });
+        const textBlob = new Blob([plainText], { type: 'text/plain' });
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })
+        ]);
+        const btn = document.getElementById('btnCopyVisualEmail');
+        const prev = btn.innerHTML;
+        btn.innerHTML = '✅ ¡Copiado! Pégalo con Ctrl+V en el correo';
+        setTimeout(() => { btn.innerHTML = prev; }, 2500);
+      } catch (err) {
+        // Fallback de selección manual
+        const range = document.createRange();
+        range.selectNodeContents(container);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand('copy');
+        alert('Correo seleccionado y copiado. Ya puedes pegarlo en tu correo con Ctrl+V / Cmd+V.');
+      }
+    }
+
+    function closeEmailModal() {
+      document.getElementById('emailModal').classList.add('hidden');
+    }
+
+    function openOrderModal(orderId) {
+      const o = allOrders.find(x => x.id === orderId);
+      if (!o) return;
+
+      document.getElementById('modalTitle').textContent = `Pedido #${o.id} · ${o.cliente}`;
+      document.getElementById('modalSubtitle').textContent = `Vendedor: ${o.vendedor} (LDAP: ${o.ldap}) | Creado: ${o.fechaCreacionRaw} | Promesa Inicial: ${formatDateShort(o.fechaPromesaInicial)}`;
+
+      let provCards = '';
+      if (o.proveedoresInfo.length > 0) {
+        provCards = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">` + o.proveedoresInfo.map(p => `
+          <div class="bg-slate-50 border border-slate-200 border-l-4 border-l-navy rounded-lg p-3 text-xs">
+            <div class="font-bold text-navy">🏭 Proveedor: ${p.nombre}</div>
+            <div class="text-gray-700 mt-1">Pedido Prov.: <strong>${p.pedidoProv || '-'}</strong> (${p.fechaPedProv || 'Sin fecha'})</div>
+            <div class="text-gray-700">Tel: <strong>${p.tel || 'No disponible'}</strong> | Email: <strong>${p.email || 'No disponible'}</strong></div>
+          </div>
+        `).join('') + `</div>`;
+      }
+
+      const linesRows = o.lines.map(l => {
+        const est = l['Estado línea'];
+        const isPend = ['Pedido', 'Validado'].includes(est);
+        return `
+          <tr class="${isPend ? 'bg-amber-50/40' : ''}">
+            <td class="px-2 py-2 font-mono text-xs">${l['Referencia']}</td>
+            <td class="px-2 py-2 text-xs font-medium">${l['Desc. Referencia']}</td>
+            <td class="px-2 py-2 text-xs text-center">${l['Cantidad']}</td>
+            <td class="px-2 py-2 text-xs">
+              <span class="px-2 py-0.5 rounded font-semibold ${isPend ? 'badge-atencion' : 'badge-ok'}">${est}</span>
+            </td>
+            <td class="px-2 py-2 text-xs">${l['Proveedor'] || '-'}</td>
+            <td class="px-2 py-2 text-xs">${l['Fecha promesa modificada línea'] || l['Fecha promesa inicial línea'] || '-'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('modalBody').innerHTML = `
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 p-3 rounded-lg border text-xs">
+          <div><span class="text-gray-500 block">Cliente / Teléfono</span><strong>${o.cliente}</strong><br>${o.telCliente}</div>
+          <div><span class="text-gray-500 block">Destino Entrega</span><strong>${o.destino}</strong></div>
+          <div><span class="text-gray-500 block">Transporte / Instalación</span><strong>Trans: ${o.tieneTransporte ? 'SÍ' : 'No'} | Inst: ${o.tieneInstalacion ? 'SÍ' : 'No'}</strong></div>
+          <div><span class="text-gray-500 block">Estado Global</span><strong>${o.estadoPedido} (${o.importe}€)</strong></div>
+        </div>
+        ${provCards}
+        <div class="border rounded-lg overflow-hidden">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-navy text-white text-xs font-semibold">
+              <tr>
+                <th class="px-2 py-2 text-left">Ref.</th>
+                <th class="px-2 py-2 text-left">Descripción</th>
+                <th class="px-2 py-2 text-center">Cant.</th>
+                <th class="px-2 py-2 text-left">Estado Línea</th>
+                <th class="px-2 py-2 text-left">Proveedor</th>
+                <th class="px-2 py-2 text-left">Promesa Línea</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">${linesRows}</tbody>
+          </table>
+        </div>
+      `;
+      document.getElementById('orderModal').classList.remove('hidden');
+    }
+
+    function closeModal() { document.getElementById('orderModal').classList.add('hidden'); }
+
+    function switchTab(tab) {
+      ['pedidos', 'colaboradores', 'pautas'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.classList.remove('border-navy', 'text-navy', 'font-bold');
+        btn.classList.add('border-transparent', 'text-gray-500', 'font-medium');
+      });
+      document.getElementById(`view-${tab}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-btn-${tab}`);
+      activeBtn.classList.remove('border-transparent', 'text-gray-500', 'font-medium');
+      activeBtn.classList.add('border-navy', 'text-navy', 'font-bold');
+    }
+
+    function copyGuidelines() {
+      const txt = `PAUTAS DE REVISIÓN DE PEDIDOS VIVOS (PROVEEDOR DIRECTO):\n` +
+        `1. Prioridad Roja (≤ 3 días para vencimiento): Contactar hoy con el proveedor directo para confirmar expedición y fecha real de llegada.\n` +
+        `2. Transporte e Instalación: Si el pedido lleva transporte o instalación y hay retraso, avisar al cliente con antelación y actualizar la fecha promesa en Pyxis.\n` +
+        `3. Pedidos Ubicados / Disponibles: Verificar que el cliente está avisado para recogida o que la entrega/instalación está en marcha.\n` +
+        `4. No reclamar mercancía de Centros Logísticos (Meco, Torija, Valencia) desde este listado.`;
+      navigator.clipboard.writeText(txt).then(() => alert('Pautas copiadas al portapapeles.'));
+    }
+  </script>
+</body>
+</html>
